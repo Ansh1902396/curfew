@@ -1,0 +1,43 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  # The real thing: a hostile program in a real sandbox, on real Docker and gVisor.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: CGO_ENABLED=0 go build -trimpath -o curfew ./cmd/curfew
+      - name: Install gVisor
+        run: |
+          cd "$(mktemp -d)"
+          url=https://storage.googleapis.com/gvisor/releases/release/latest/$(uname -m)
+          curl -fsSLO "$url/gvisor.tar.zstd" -O "$url/gvisor.tar.zstd.sha512"
+          sha512sum -c gvisor.tar.zstd.sha512
+          sudo tar --zstd -xf gvisor.tar.zstd -C /usr/local/bin
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+      - run: sudo ./curfew setup --yes
+      - run: sudo curfew check
+      - if: failure()
+        run: sudo journalctl --no-pager -u curfew -u curfew-sweep

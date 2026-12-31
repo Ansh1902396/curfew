@@ -1,0 +1,13 @@
+[Unit]
+Description=Curfew sweep: removes sandboxes past their end time, even if the keeper is down
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/curfew sweep
+Environment=HOME=/var/lib/curfew
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+NoNewPrivileges=yes
